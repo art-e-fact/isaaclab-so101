@@ -164,8 +164,9 @@ config (see [cuRobo planning assets](#curobo-planning-assets)).
 - **Resets.** Every episode reset returns the arm to `init_state.joint_pos`: the home pose, or whatever you set with
   `set_joint_initial_pos`. Pass `reset_joint_noise=<rad>` to the constructor to add uniform noise to each joint.
 - **Constructor options.** `initial_joint_pose={"Jaw": 0.5, ...}` overrides the home pose for spawning and resets.
-  `color="#d0201f"` paints the arm (see [Colour](#colour)), and `external_camera_view={"eye": ..., "target": ...}`
-  aims the external camera (see [Cameras](#cameras)). Other keywords (`collision_mode`, `spawn_cfg_addon`) go to Arena's `EmbodimentBase`.
+  `color="#d0201f"` paints the arm (see [Colour](#colour)), `external_camera_view={"eye": ..., "target": ...}`
+  aims the external camera, and `camera_objective={"diameter": ..., "length": ...}` enlarges the wrist camera's
+  objective (both in [Cameras](#cameras)). Other keywords (`collision_mode`, `spawn_cfg_addon`) go to Arena's `EmbodimentBase`.
 - **Gripper.** `get_gripper()` returns an Arena `ParallelJawGripper`: `get_jaw_gap_m` from the Jaw angle and the jaw
   geometry, `get_position_w` at the TCP.
 - **Placement.** The arm faces +X. `set_initial_pose(Pose(position_xyz=...))` moves it and keeps it facing +X, and so
@@ -193,6 +194,25 @@ config (see [cuRobo planning assets](#curobo-planning-assets)).
 
 Both carry Arena's camera extrinsics and intrinsics variations. `isaaclab_so101.cameras.look_at_offset(eye, target)`
 builds the `CameraCfg.OffsetCfg` for a camera of your own (points in the camera's parent frame).
+
+### A larger wrist camera objective
+
+The USD's wrist camera has an objective (lens barrel) 13 mm across that reaches 13.4 mm out from the camera board.
+A real arm's camera may carry a larger one, which reaches things before the rest of the gripper does. The `camera_objective` param, in
+metres, adds a collider cylinder of that size on the gripper, along the USD's lens axis from the board's front face
+(`CAMERA_BOARD_FRONT`, `CAMERA_OBJECTIVE_AXIS`, 10.9 mm in front of the back of the printed mount):
+
+```yaml
+embodiment:                      # environment spec
+  registry_name: so101_ik
+  params:
+    camera_objective: {diameter: 0.018, length: 0.020}
+```
+
+In Isaac Lab, spawn `with_camera_objective(SO101_CFG, 0.018, 0.020).replace(prim_path="{ENV_REGEX_NS}/Robot")`.
+The cylinder covers the USD's own objective and only collides: it has the `guide` purpose of the USD's colliders, so
+neither Kit nor the Warp renderer draws it, and the wrist camera's pose stays as it is. Its config spawns with
+`spawn_so101`, which Arena's `prim_physics` spawn addons, taking a plain `UsdFileCfg` only, refuse.
 
 ## Colour
 

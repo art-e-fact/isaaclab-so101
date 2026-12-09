@@ -89,6 +89,9 @@ def isaac(monkeypatch):
         def get_events_cfg(self):
             return self.event_config
 
+        def get_scene_cfg(self):
+            return self.scene_config
+
         def add_camera_variations(self, camera_rig):
             pass
 
@@ -117,6 +120,17 @@ def isaac(monkeypatch):
 
     class ObservationGroupCfg:
         pass
+
+    @dataclasses.dataclass
+    class UsdFileCfg:
+        """The fields of Isaac Lab's UsdFileCfg that the SO-101 configs and tests set."""
+
+        usd_path: str = ""
+        activate_contact_sensors: bool = False
+        rigid_props: object = None
+        articulation_props: object = None
+        make_uninstanceable: bool = False
+        func: object = "spawn_from_usd"
 
     # Attributes the tests rely on. Anything else these modules import is a MagicMock.
     real_attrs = {
@@ -151,7 +165,8 @@ def isaac(monkeypatch):
         "isaaclab.envs.mdp.actions.actions_cfg": {},
         "isaaclab.sensors": {},
         "isaaclab.sensors.frame_transformer.frame_transformer_cfg": {},
-        "isaaclab.sim": {},
+        # ``clone`` as the identity, so the tests see the SO-101's own spawner.
+        "isaaclab.sim": {"UsdFileCfg": UsdFileCfg, "clone": _identity},
         "isaaclab.utils.math": {},
         "isaaclab_arena.embodiments.common.arm_mode": {},
         "isaaclab_arena.utils.pose": {},

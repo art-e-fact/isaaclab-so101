@@ -13,6 +13,8 @@ from importlib.metadata import PackageNotFoundError, version
 
 from isaaclab_so101.constants import (
     ARM_JOINT_NAMES,
+    CAMERA_BOARD_FRONT,
+    CAMERA_OBJECTIVE_AXIS,
     CUROBO_ROBOT_YML,
     HOME_JOINT_POS,
     JAW_CLOSE_RAD,
@@ -33,6 +35,8 @@ except PackageNotFoundError:  # running from a source tree without install
 
 __all__ = [
     "ARM_JOINT_NAMES",
+    "CAMERA_BOARD_FRONT",
+    "CAMERA_OBJECTIVE_AXIS",
     "CUROBO_ROBOT_YML",
     "HOME_JOINT_POS",
     "JAW_CLOSE_RAD",
