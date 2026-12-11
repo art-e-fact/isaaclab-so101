@@ -143,6 +143,24 @@ def test_color_param_paints_the_arm_once_the_env_starts(isaac, cls_name):
     assert "color" not in red.base_kwargs  # Arena's EmbodimentBase doesn't take it
 
 
+
+@pytest.mark.parametrize("cls_name", EMBODIMENTS)
+def test_camera_objective_param_reaches_the_robot_the_scene_spawns(isaac, cls_name, monkeypatch):
+    cls = getattr(isaac.so101, cls_name)
+    calls = []
+    monkeypatch.setattr(isaac.so101, "with_camera_objective", lambda cfg, *size: calls.append((cfg, *size)) or "large")
+
+    plain = cls()
+    assert plain.get_scene_cfg().robot is plain.scene_config.robot and not calls
+
+    large = cls(camera_objective={"diameter": 0.018, "length": 0.020})
+    robot = large.scene_config.robot  # so101_ik's is the high-PD config, set after the base __init__
+    assert large.get_scene_cfg().robot == "large"
+    assert calls == [(robot, 0.018, 0.020)]
+    assert "camera_objective" not in large.base_kwargs  # Arena's EmbodimentBase doesn't take it
+    with pytest.raises(AssertionError, match="positive"):
+        cls(camera_objective={"diameter": 0.0, "length": 0.020})
+
 @pytest.mark.parametrize("cls_name", EMBODIMENTS)
 def test_color_variation_paints_each_resetting_env_a_drawn_colour(isaac, cls_name):
     import torch

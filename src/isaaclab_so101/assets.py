@@ -7,6 +7,7 @@ Like ``isaaclab_assets``, import this after the simulation app starts::
     robot = SO101_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
 
 To paint the arm, add ``SO101_COLOR_CFG`` to the scene after the robot and use ``color_event`` or ``write_color``.
+For a wrist camera with a larger objective than the USD's, spawn ``with_camera_objective(SO101_CFG, ...)``.
 
 The arm faces +X: ``init_state`` yaws the USD base 90° about Z, so world +X is the base frame's -Y.
 The workshop USD authors that yaw on its default prim; Isaac Lab's spawner replaces the prim's transform
@@ -16,8 +17,9 @@ USD and joint names follow the NVIDIA Sim-to-Real SO-101 workshop (``Rotation`` 
 
 from __future__ import annotations
 
+import dataclasses
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import torch
 import isaaclab.envs.mdp as mdp_isaac_lab
@@ -27,9 +29,16 @@ from isaaclab.assets import VisualMaterialCfg
 from isaaclab.assets.articulation import ArticulationCfg
 from isaaclab.managers import EventTermCfg, SceneEntityCfg
 from isaaclab.sensors import CameraCfg
+from isaaclab.utils.configclass import configclass
 from isaaclab.utils.math import quat_from_euler_xyz
 
-from isaaclab_so101.constants import HOME_JOINT_POS, PRINTED_MATERIAL, USD_PATH
+from isaaclab_so101.constants import (
+    CAMERA_BOARD_FRONT,
+    CAMERA_OBJECTIVE_AXIS,
+    HOME_JOINT_POS,
+    PRINTED_MATERIAL,
+    USD_PATH,
+)
 
 
 def _quat_xyzw_from_euler_deg(roll: float, pitch: float, yaw: float) -> tuple[float, float, float, float]:
@@ -137,6 +146,70 @@ SO101_WRIST_CAMERA_CFG = CameraCfg(
     ),
 )
 """The workshop's wrist camera. Its ``prim_path`` assumes the robot is at ``{ENV_REGEX_NS}/Robot``."""
+
+
+def add_camera_objective(stage, gripper_path: str, diameter: float, length: float):
+    """Author a collider cylinder for the wrist camera's objective under the ``gripper`` link at ``gripper_path``,
+    ``diameter`` across and reaching ``length`` out from the camera board, in metres (see ``CAMERA_BOARD_FRONT``).
+    It joins the gripper's own colliders, so it covers the USD's objective rather than replacing it. Returns the
+    ``UsdGeom.Cylinder``."""
+    from pxr import Gf, UsdGeom, UsdPhysics
+
+    assert diameter > 0 and length > 0, f"An objective has a positive diameter and length; got {diameter}, {length}."
+    axis = Gf.Vec3d(*CAMERA_OBJECTIVE_AXIS).GetNormalized()
+    cylinder = UsdGeom.Cylinder.Define(stage, f"{gripper_path}/camera_objective")
+    radius = diameter / 2
+    cylinder.CreateAxisAttr(UsdGeom.Tokens.z)
+    cylinder.CreateRadiusAttr(radius)
+    cylinder.CreateHeightAttr(length)
+    cylinder.CreateExtentAttr([(-radius, -radius, -length / 2), (radius, radius, length / 2)])
+    # A collider only, as the USD's colliders are: neither Kit nor Newton's Warp renderer draws the guide purpose.
+    cylinder.CreatePurposeAttr(UsdGeom.Tokens.guide)
+    cylinder.ClearXformOpOrder()  # spawning onto an existing robot authors it again
+    cylinder.AddTranslateOp().Set(Gf.Vec3d(*CAMERA_BOARD_FRONT) + axis * (length / 2))
+    cylinder.AddOrientOp().Set(Gf.Quatf(Gf.Rotation(Gf.Vec3d(0, 0, 1), axis).GetQuat()))
+    UsdPhysics.CollisionAPI.Apply(cylinder.GetPrim())
+    return cylinder
+
+
+@sim_utils.clone
+def spawn_so101(prim_path: str, cfg: SO101UsdFileCfg, translation=None, orientation=None, **kwargs):
+    """``spawn_from_usd``, plus the wrist camera's objective that ``cfg.camera_objective`` sizes. The ``clone``
+    decorator spawns it once and copies it to every env.
+
+    The objective takes PhysX's default collision properties: ``cfg.collision_props`` reach only the USD's colliders,
+    which ``spawn_from_usd`` writes before the objective exists."""
+    prim = sim_utils.spawn_from_usd.__wrapped__(prim_path, cfg, translation, orientation, **kwargs)
+    if cfg.camera_objective is not None:
+        add_camera_objective(prim.GetStage(), f"{prim_path}/gripper", *cfg.camera_objective)
+    return prim
+
+
+@configclass
+class SO101UsdFileCfg(sim_utils.UsdFileCfg):
+    """The SO-101 USD's spawn config with a wrist camera objective of another size. Make one with
+    :func:`with_camera_objective`."""
+
+    func: Callable | str = spawn_so101
+
+    camera_objective: tuple[float, float] | None = None
+    """``(diameter, length)`` in metres of the objective's collider, as :func:`add_camera_objective` reads them, or
+    None for the USD's own."""
+
+
+def with_camera_objective(cfg: ArticulationCfg, diameter: float, length: float) -> ArticulationCfg:
+    """A copy of the SO-101 config ``cfg`` whose wrist camera's objective is a collider ``diameter`` across that
+    reaches ``length`` out from the camera board, in metres: ``with_camera_objective(SO101_CFG, 0.018, 0.020)``
+    for an 18 mm objective 20 mm long. It covers the USD's own, 13 mm across and 13.4 mm long, and cameras don't see
+    it. The copy spawns with ``spawn_so101``: Arena's ``prim_physics`` spawn addons, which take a plain
+    ``UsdFileCfg`` only, refuse it; for the same reason, ``cfg`` must not have had them already."""
+    assert type(cfg.spawn) in (sim_utils.UsdFileCfg, SO101UsdFileCfg), (
+        f"with_camera_objective replaces the spawner, so it takes a plain UsdFileCfg; got {type(cfg.spawn).__name__}."
+    )
+    spawn = {field.name: getattr(cfg.spawn, field.name) for field in dataclasses.fields(cfg.spawn) if field.init}
+    spawn.update(func=spawn_so101, camera_objective=(diameter, length))
+    return cfg.replace(spawn=SO101UsdFileCfg(**spawn))
+
 
 SO101_COLOR_CFG = VisualMaterialCfg(prim_path="{ENV_REGEX_NS}/Robot/" + PRINTED_MATERIAL, spawn=None)
 """The printed parts' material as a scene entity whose colour Isaac Lab writes at runtime, to Kit (RTX cameras and the

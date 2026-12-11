@@ -52,6 +52,14 @@ PAN_AXIS_XY = (0.0207909, -0.0230745)
 JAW_TIP_XZ = (-0.0100, -0.0810)
 FIXED_JAW_TIP_XZ = (-0.0304, -0.0799)
 
+# The wrist camera's objective (lens barrel), in the ``gripper`` link frame: the point where the USD objective's axis
+# meets the camera board's front face, where the objective starts (metres), and the unit axis it looks along, 26.4°
+# off the jaws' -Z toward -Y. The board's front face is 10.9 mm in front of the back of the printed mount. The USD's
+# own objective, part of its camera_mount collider, is 13 mm across and reaches 13.4 mm out from the board. Measured
+# from the USD meshes.
+CAMERA_BOARD_FRONT = (-0.00391, 0.05719, -0.04859)
+CAMERA_OBJECTIVE_AXIS = (0.0, -0.44482, -0.89562)
+
 # Default / home joint pose in radians (ArticulationCfg init_state, gamepad reset, cuRobo retract).
 # Read-only; copy with dict(HOME_JOINT_POS) before modifying.
 HOME_JOINT_POS = MappingProxyType(

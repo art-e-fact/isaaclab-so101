@@ -7,6 +7,9 @@ Neither is baked into the USD.
 The arm's colour is its printed parts' material, which a spec sets with the ``color`` param and an Experiment draws
 anew at every reset with the ``color`` variation (``so101_ik.color``). Both write it at runtime, as
 ``isaaclab_so101.assets.color_event`` does, so Kit and the Warp renderer show the same colour.
+
+The ``camera_objective`` param, ``{"diameter": m, "length": m}``, gives the wrist camera a larger objective (lens
+barrel) to collide with than the USD's, as ``isaaclab_so101.assets.with_camera_objective`` does.
 """
 
 from __future__ import annotations
@@ -52,6 +55,7 @@ from isaaclab_so101.assets import (
     SO101_WRIST_CAMERA_CFG,
     color_event,
     linear_rgb,
+    with_camera_objective,
 )
 from isaaclab_so101.cameras import look_at_offset
 from isaaclab_so101.constants import (
@@ -296,8 +300,10 @@ class SO101EmbodimentBase(EmbodimentBase):
     Every episode reset returns the arm to ``init_state.joint_pos`` (the home pose, or ``initial_joint_pose``,
     joint name → rad), plus uniform noise of ``±reset_joint_noise`` rad on each joint. ``external_camera_view``,
     ``{"eye": (x, y, z), "target": (x, y, z)}``, aims ``external_camera`` as :meth:`set_external_camera_view`
-    does, so an environment spec can aim it. ``color`` paints the arm as :meth:`set_color` does. Other keyword
-    arguments (``collision_mode``, ``spawn_cfg_addon``) go to Arena's ``EmbodimentBase``.
+    does, so an environment spec can aim it. ``color`` paints the arm as :meth:`set_color` does.
+    ``camera_objective``, ``{"diameter": m, "length": m}``, enlarges the wrist camera's objective as
+    :meth:`set_camera_objective` does. Other keyword arguments (``collision_mode``, ``spawn_cfg_addon``) go to Arena's
+    ``EmbodimentBase``.
 
     Poses, bounding boxes and meshes are in the placement frame, where the arm faces +X: ``Pose()``
     keeps it facing that way, and relations such as ``On(table)`` place it facing that way.
@@ -315,6 +321,7 @@ class SO101EmbodimentBase(EmbodimentBase):
         initial_joint_pose: Mapping[str, float] | None = None,
         external_camera_view: Mapping[str, Sequence[float]] | None = None,
         color: str | Sequence[float] | None = None,
+        camera_objective: Mapping[str, float] | None = None,
         **kwargs,
     ):
         super().__init__(enable_cameras, initial_pose, concatenate_observation_terms, arm_mode, **kwargs)
@@ -334,6 +341,9 @@ class SO101EmbodimentBase(EmbodimentBase):
         self.add_variation(SO101ColorVariation(self))
         if color is not None:
             self.set_color(color)
+        self.camera_objective: tuple[float, float] | None = None
+        if camera_objective is not None:
+            self.set_camera_objective(**camera_objective)
         self.observation_config = SO101ObservationsCfg()
         if concatenate_observation_terms:
             self.observation_config.policy.concatenate_terms = True
@@ -355,6 +365,19 @@ class SO101EmbodimentBase(EmbodimentBase):
         ``(r, g, b)`` (linear), as ``isaaclab_so101.assets.linear_rgb`` reads them. The servos stay dark."""
         self.scene_config.robot_color = SO101_COLOR_CFG
         self.event_config.robot_color = color_event([color], mode="startup")
+
+    def set_camera_objective(self, diameter: float, length: float) -> None:
+        """Give the wrist camera an objective ``diameter`` across that reaches ``length`` out from the camera board, in
+        metres, as ``isaaclab_so101.assets.with_camera_objective`` does."""
+        assert diameter > 0 and length > 0, f"An objective has a positive diameter and length; got {diameter}, {length}."
+        self.camera_objective = (diameter, length)
+
+    def get_scene_cfg(self):
+        # so101_ik replaces scene_config.robot after this class's __init__, so the objective goes onto the robot config
+        # here, before Arena applies the spawn addons to it.
+        if self.camera_objective is not None:
+            self.scene_config.robot = with_camera_objective(self.scene_config.robot, *self.camera_objective)
+        return super().get_scene_cfg()
 
     def set_external_camera_view(self, eye: tuple[float, float, float], target: tuple[float, float, float]) -> None:
         """Aim ``external_camera`` from ``eye`` at ``target``, both relative to the robot base with the arm
