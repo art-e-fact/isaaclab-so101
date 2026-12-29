@@ -57,7 +57,7 @@ Newton, the reach task's default backend, can't load the SO-101 USD yet.
 
 ## Isaac Lab version
 
-`pyproject.toml` pins Isaac Lab 3.0.0. The Arena example installs Isaac Lab from Arena's submodule instead, a
-commit from before 3.0.0 (see [`../arena/`](../arena/README.md)). The `[tool.uv]` overrides are Isaac Lab's own, from
+`pyproject.toml` pins Isaac Lab 3.0.0. The Arena example has 3.0.0 too, but installs it from Arena's submodule (see
+[`../arena/`](../arena/README.md)). The `[tool.uv]` overrides are Isaac Lab's own, from
 its `tools/wheel_builder/uv-overrides.txt`, and the constraints cover what the Isaac Lab wheel's own dependencies leave
 out.

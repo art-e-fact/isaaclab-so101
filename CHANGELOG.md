@@ -12,6 +12,20 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): befo
   than the USD's (13 mm across, 13.4 mm long), on the USD's lens axis from the camera board (`CAMERA_BOARD_FRONT`,
   `CAMERA_OBJECTIVE_AXIS`).
 
+### Changed
+
+- The Arena parts need Arena 0.4.0 or later; 0.2.0 is the last version for Arena v0.3.1. Arena 0.4.0 loads plugins, so
+  installing the package registers everything and `isaaclab_so101.register()` is no longer needed.
+- The Arena example runs on Arena 0.4.0 and is a plugin itself: `--task so101_table` finds it, without
+  `--external_environment_class_path`.
+
+### Fixed
+
+- The `color` variation on Arena 0.4.0, where the first reset failed with a `TypeError` from the changed
+  `ChoiceSampler.sample`. Recorded colours replay too.
+- `isaaclab_so101.assets`, and with it every Arena registry lookup, on Isaac Lab 3.1, which removed the actuators'
+  `effort_limit_sim`. The configs set `joint_effort_limit`, its replacement; the limits stay the same.
+
 ## [0.2.0] - 2026-11-24
 
 ### Added

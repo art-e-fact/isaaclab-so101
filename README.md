@@ -6,8 +6,8 @@ The [SO-101](https://github.com/TheRobotStudio/SO-ARM100) arm for [Isaac Lab](ht
 and [IsaacLab-Arena](https://github.com/isaac-sim/IsaacLab-Arena): robot configs, Arena embodiments, teleop devices,
 LeRobot dataset recording and a cuRobo planning config.
 
-> 🚧 **Under development.** Tested against IsaacLab-Arena v0.3.1 (c7edf3a, the head of `release/0.3.1` on
-> 2026-10-09), pinned in
+> 🚧 **Under development.** Tested against IsaacLab-Arena v0.4.0 (0170057, the head of `release/0.4.0` since
+> 2026-12-11), pinned in
 > [`examples/arena/setup.sh`](https://github.com/art-e-fact/isaaclab-so101/blob/main/examples/arena/setup.sh), and
 > against Isaac Lab 3.0.0 on its own, pinned in
 > [`examples/isaaclab/pyproject.toml`](https://github.com/art-e-fact/isaaclab-so101/blob/main/examples/isaaclab/pyproject.toml).
@@ -58,8 +58,9 @@ LeRobot dataset recording and a cuRobo planning config.
 
 ## Install
 
-Install [IsaacLab-Arena](https://isaac-sim.github.io/IsaacLab-Arena/release/0.3.1/pages/quickstart/installation.html)
-first, or only [Isaac Lab](https://isaac-sim.github.io/IsaacLab/) for the [plain Isaac Lab configs](#isaac-lab-without-arena).
+Install [IsaacLab-Arena](https://isaac-sim.github.io/IsaacLab-Arena/release/0.4.0/pages/quickstart/installation.html)
+0.4.0 or later first, or only [Isaac Lab](https://isaac-sim.github.io/IsaacLab/) for the
+[plain Isaac Lab configs](#isaac-lab-without-arena).
 Requires Python 3.12 (same as Arena).
 
 ```bash
@@ -85,11 +86,12 @@ No Isaac Sim yet? Each of the [demos](#demos) sets up the whole stack with one c
 
 ### Arena
 
-On an Arena that loads plugins, installing the package is enough. Arena imports the package's `isaaclab_arena.plugins`
-entry points on its first registry lookup, which register the embodiments `so101_abs_joint`, `so101_rel_joint`,
-`so101_ik` and `so101_abs_ik`, the teleop devices `so101_leader` and `so101_gamepad`, and the retargeters that pair
-devices with them, Arena's `keyboard` and `spacemouse` included. They then work by name like Arena's own, for example
-as an environment spec's `embodiment.registry_name`:
+Installing the package is enough: it is an
+[Arena plugin](https://isaac-sim.github.io/IsaacLab-Arena/release/0.4.0/pages/arena_in_your_repo/external_tasks_and_embodiments.html#arena-plugins).
+On its first registry lookup, Arena imports the package's `isaaclab_arena.plugins` entry points, which register the
+embodiments `so101_abs_joint`, `so101_rel_joint`, `so101_ik` and `so101_abs_ik`, the teleop devices `so101_leader` and
+`so101_gamepad`, and the retargeters that pair devices with them, Arena's `keyboard` and `spacemouse` included. They
+then work by name like Arena's own, for example as an environment spec's `embodiment.registry_name`:
 
 ```python
 from isaaclab_arena.assets.registries import AssetRegistry
@@ -97,27 +99,18 @@ from isaaclab_arena.assets.registries import AssetRegistry
 embodiment = AssetRegistry().get_asset_by_name("so101_abs_joint")(enable_cameras=True)
 ```
 
-No Arena release loads plugins yet. On an Arena without plugin loading, register all of them once after
-`SimulationApp` is running:
-
-```python
-import isaaclab_so101
-
-# so101_abs_joint, so101_rel_joint, so101_ik, so101_abs_ik; devices so101_leader, so101_gamepad
-isaaclab_so101.register()
-```
-
-Arena finds external environments by path (`--external_environment_class_path module:Class`), and the environment
-registers the SO-101 inside its `build()`. The
-[Arena demo](https://github.com/art-e-fact/isaaclab-so101/blob/main/examples/arena/README.md) is a minimal one,
+An environment of your own can be a plugin too, and Arena then finds it by name. The
+[Arena demo](https://github.com/art-e-fact/isaaclab-so101/blob/main/examples/arena/README.md#your-own-environment) is a
+minimal one.
 [arena-shape-sorting](https://github.com/art-e-fact/arena-shape-sorting/blob/25ea6bfea43a5134570e924fb3cdacb663f59472/arena_envs/src/shape_sorting/shape_sorting_env.py#L131)
-a full one. See the
-[IsaacLab-Arena documentation](https://isaac-sim.github.io/IsaacLab-Arena/release/0.3.1/pages/concepts/embodiment/index.html)
+is a full one, from before Arena loaded plugins: it registers the SO-101 itself, with `arena_so101.register()` (this
+package's old name), which is no longer needed. See the
+[IsaacLab-Arena documentation](https://isaac-sim.github.io/IsaacLab-Arena/release/0.4.0/pages/concepts/embodiment/index.html)
 for more about embodiments.
 
 To edit a spec with the SO-101 and see its layout without Isaac Sim, use
 [arena-composer](https://github.com/art-e-fact/arena-composer): a visual editor, headless renderer and MCP server for
-Arena's specs. On an Arena without plugin loading, name `isaaclab_so101.embodiments` in its `ARENA_COMPOSER_IMPORTS`.
+Arena's specs.
 [artefacts-arena-template](https://github.com/art-e-fact/artefacts-arena-template) sets up an Arena project with it in
 one command.
 
@@ -403,30 +396,33 @@ cuRobo's `ViserVisualizer` with `add_robot_to_scene` is such a view: give it the
 `meshes/`.
 
 **Supported cuRobo: 0.8.** `so101.yml` and `robot_cfg()` target the 0.8 API (`curobo.motion_planner`), which is
-what the shape-sorting demo plans with. Isaac Lab's `isaaclab_mimic` planner and Arena's `isaaclab_arena_curobo`
-placement-reachability check still pin cuRobo 0.7.7 (`ebb7170`): 0.8.0 removed every module they import, and
-0.7.7's loader rejects this YAML (`tool_frames` instead of `ee_link`, `format_version`), so no environment can hold
-both. SO-101 therefore registers no `CuroboEmbodimentCfg`, and Arena's `ik_reachable` placement check is unsupported
-until Arena moves to 0.8. The YAML's `isaaclab_so101:` block already carries what that registration needs
-(`ee_link_name`, the gripper joint with its open and closed positions, `hand_link_names`).
+what the shape-sorting demo plans with and Arena 0.4.0 installs (`78fd485`). Isaac Lab's `isaaclab_mimic` planner
+still pins cuRobo 0.7.7 (`ebb7170`): 0.8.0 removed every module it imports, and 0.7.7's loader rejects this YAML
+(`tool_frames` instead of `ee_link`, `format_version`), so no environment can hold both. SO-101 registers no
+`CuroboEmbodimentCfg` yet, so Arena's `ik_reachable` placement check does not work with it. The YAML's
+`isaaclab_so101:` block already carries what that registration needs (`ee_link_name`, the gripper joint with its open
+and closed positions, `hand_link_names`).
 
 To regenerate the URDF and the collision spheres, or to edit the hand-placed jaw spheres, see the
 [development notes](https://github.com/art-e-fact/isaaclab-so101/blob/main/docs/development.md#curobo-assets).
 
 ## Compatibility
 
-Tested combinations. Arena tags no releases (v0.3.1 is its `release/0.3.1` branch), so its rows name commits.
+The Arena parts need Arena 0.4.0 or later; [0.2.0](https://github.com/art-e-fact/isaaclab-so101/releases/tag/v0.2.0)
+is the last version for Arena v0.3.1. Tested combinations, where `main` is this version. Arena tags no releases
+(v0.4.0 is its `release/0.4.0` branch), so its rows name commits.
 
-| Arena | Isaac Lab | Isaac Sim | lerobot | cuRobo | Checked by |
-|-------|-----------|-----------|---------|--------|------------|
-| none | 3.0.0 | 6.2.0.0 | | | [`examples/isaaclab`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/isaaclab): joint sweep and SO101-Reach training, PhysX |
-| v0.3.1 c7edf3a | 91a0906 (before 3.0.0), Arena's submodule | 6.1.0.0 | | | [`examples/arena`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/arena) smoke test |
-| aa36f19 | bb0c8e1 | 6.1.0.0 | 0.6.1 | 0.8, at 8e734f3 | [arena-shape-sorting](https://github.com/art-e-fact/arena-shape-sorting/): headless policy runs and dataset generation |
+| isaaclab-so101 | Arena | Isaac Lab | Isaac Sim | lerobot | cuRobo | Checked by |
+|----------------|-------|-----------|-----------|---------|--------|------------|
+| `main` | none | 3.0.0 | 6.2.0.0 | | | [`examples/isaaclab`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/isaaclab): joint sweep and SO101-Reach training, PhysX |
+| `main` | v0.4.0 0170057 | 3.0.0, Arena's submodule | 6.2.0.0 | | | [`examples/arena`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/arena) smoke test |
+| 0.2.0 | v0.3.1 c7edf3a | 91a0906 (before 3.0.0), Arena's submodule | 6.1.0.0 | | | [`examples/arena`](https://github.com/art-e-fact/isaaclab-so101/tree/v0.2.0/examples/arena) smoke test |
+| 1a15fba (before 0.1.0) | aa36f19 | bb0c8e1 | 6.1.0.0 | 0.6.1 | 0.8, at 8e734f3 | [arena-shape-sorting](https://github.com/art-e-fact/arena-shape-sorting/): headless policy runs and dataset generation |
 
 Known gaps:
 
-- **cuRobo 0.7.7**, which Isaac Lab's `isaaclab_mimic` and Arena's reachability check pin, cannot load the shipped
-  config (see [cuRobo planning assets](#curobo-planning-assets)).
+- **cuRobo 0.7.7**, which Isaac Lab's `isaaclab_mimic` pins, cannot load the shipped config, and Arena's `ik_reachable`
+  placement check has no SO-101 to check with (see [cuRobo planning assets](#curobo-planning-assets)).
 - **Newton** cannot load the USD yet: it carries its own world joint, and Newton won't merge it with the one
   `fix_root_link` adds.
 
