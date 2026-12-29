@@ -3,9 +3,10 @@
 For each embodiment, builds so101_table (Arena's lift task, whose reward reads the ee_frame),
 steps it, moves the arm away, resets, and checks the arm is back in its initial pose. Then checks
 that placing the arm, explicitly and with ``On(table)``, keeps it facing +X, that the cameras
-render and the external camera follows the base, the Franka-parity extras (EE observations,
-the Arena gripper, ``set_joint_initial_pos``), that ``so101_abs_ik`` follows the natural gamepad's absolute pose
-commands, and that the LeRobot recorder takes the env's own frames and ``joint_targets`` for every embodiment.
+render and the external camera follows the base, that the ``color`` variation paints each env's arm the colour it
+draws, the Franka-parity extras (EE observations, the Arena gripper, ``set_joint_initial_pos``), that ``so101_abs_ik``
+follows the natural gamepad's absolute pose commands, and that the LeRobot recorder takes the env's own frames and
+``joint_targets`` for every embodiment.
 
     source ./setup.sh && python smoke_test.py
 
@@ -23,17 +24,22 @@ TOLERANCE_RAD = 1e-3
 TOLERANCE_M = 1e-3
 
 
-def build(args, cfg=None, prepare=None):
-    """Build so101_table into a gym env (returned with the Arena env); ``prepare(arena_env)`` runs first."""
+def build(args, cfg=None, prepare=None, num_envs=1, variations=()):
+    """Build so101_table into a gym env (returned with the Arena env); ``prepare(arena_env)`` runs first.
+    ``variations`` are overrides of Arena's variations, as an Experiment Run lists them."""
+    from isaaclab_arena.assets.registries import EnvironmentRegistry
     from isaaclab_arena.cli.isaaclab_arena_cli import arena_env_builder_cfg_from_argparse
     from isaaclab_arena.environments.arena_env_builder import ArenaEnvBuilder
 
-    from so101_table import SO101TableEnvironment, SO101TableEnvironmentCfg
+    from so101_table import SO101TableEnvironmentCfg
 
-    arena_env = SO101TableEnvironment().build(cfg or SO101TableEnvironmentCfg())
+    # By name, as Arena's runners do: it is there only if Arena loaded this example's plugin.
+    arena_env = EnvironmentRegistry().get_component_by_name("so101_table")().build(cfg or SO101TableEnvironmentCfg())
     if prepare is not None:
         prepare(arena_env)
-    return ArenaEnvBuilder(arena_env, arena_env_builder_cfg_from_argparse(args)).make_registered(), arena_env
+    builder_cfg = arena_env_builder_cfg_from_argparse(args)
+    builder_cfg.num_envs = num_envs
+    return ArenaEnvBuilder(arena_env, builder_cfg, hydra_overrides=list(variations)).make_registered(), arena_env
 
 
 def check(embodiment_name: str, args) -> None:
@@ -163,6 +169,47 @@ def check_cameras(args) -> None:
         assert cosine > 0.9999, f"external camera looks along {forward.tolist()}, not at the target (cos {cosine:.4f})"
         offset = [round(v, 3) for v in (camera_pos - base).tolist()]
         print(f"[smoke_test] cameras: OK (both render; external camera {offset} from the base, aimed at the target)")
+    finally:
+        env.close()
+
+
+def check_color_variation(args) -> None:
+    """At every reset, the ``color`` variation paints each env's arm the colour it draws for that env."""
+    import torch
+
+    from so101_table import SO101TableEnvironmentCfg
+
+    red, blue = "#ff0000", "#0000ff"
+    drawn: dict[int, str] = {}  # by env, at the last reset
+
+    def record_draws(arena_env) -> None:
+        (variation,) = (v for v in arena_env.embodiment.get_variations() if v.name == "color")
+        variation.add_sample_listener(lambda colors, env_ids: drawn.update(zip(env_ids.tolist(), colors, strict=True)))
+
+    env, _ = build(
+        args,
+        SO101TableEnvironmentCfg(embodiment="so101_rel_joint", enable_cameras=True),
+        prepare=record_draws,
+        num_envs=2,
+        variations=("so101_rel_joint.color.enabled=true", f"so101_rel_joint.color.colors=['{red}','{blue}']"),
+    )
+    try:
+        actions = torch.zeros(env.action_space.shape, device=env.unwrapped.device)  # relative: hold still
+        redness = {red: [], blue: []}  # red minus blue in the external camera's image, by the colour drawn
+        for _ in range(20):
+            env.reset()
+            for _ in range(3):
+                obs, *_ = env.step(actions)
+            images = obs["camera_obs"]["external_camera_rgb"].float()
+            for env_id, color in drawn.items():
+                redness[color].append((images[env_id, ..., 0] - images[env_id, ..., 2]).mean().item())
+            if len(set(drawn.values())) == 2:  # the envs drew different colours at the same reset
+                break
+        else:
+            raise AssertionError(f"color variation: 20 resets never drew the two envs apart; the last drew {drawn}")
+        gap = min(redness[red]) - max(redness[blue])
+        assert gap > 1.0, f"color variation: the arms are not the colours drawn; red minus blue: {redness}"
+        print(f"[smoke_test] color variation: OK (each env in its own colour; red and blue arms {gap:.1f}/255 apart)")
     finally:
         env.close()
 
@@ -312,7 +359,7 @@ def main() -> None:
         for embodiment_name in EMBODIMENTS:
             check(embodiment_name, args)
             teardown_simulation_app(make_new_stage=True)
-        for check_fn in (check_placement, check_cameras, check_parity, check_natural, check_recorder):
+        for check_fn in (check_placement, check_cameras, check_color_variation, check_parity, check_natural, check_recorder):
             check_fn(args)
             teardown_simulation_app(make_new_stage=True)
         print("[smoke_test] all checks OK")
