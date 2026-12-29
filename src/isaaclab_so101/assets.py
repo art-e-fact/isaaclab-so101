@@ -79,22 +79,22 @@ SO101_CFG = ArticulationCfg(
     # Gear-aware gains from the NVIDIA workshop.
     actuators={
         "rotation": ImplicitActuatorCfg(
-            joint_names_expr=["Rotation"], effort_limit_sim=30, stiffness=55, damping=0.7
+            joint_names_expr=["Rotation"], joint_effort_limit=30, stiffness=55, damping=0.7
         ),
         "pitch": ImplicitActuatorCfg(
-            joint_names_expr=["Pitch"], effort_limit_sim=30, stiffness=30, damping=0.8
+            joint_names_expr=["Pitch"], joint_effort_limit=30, stiffness=30, damping=0.8
         ),
         "elbow": ImplicitActuatorCfg(
-            joint_names_expr=["Elbow"], effort_limit_sim=30, stiffness=25, damping=0.7
+            joint_names_expr=["Elbow"], joint_effort_limit=30, stiffness=25, damping=0.7
         ),
         "wrist_pitch": ImplicitActuatorCfg(
-            joint_names_expr=["Wrist_Pitch"], effort_limit_sim=30, stiffness=12, damping=0.5
+            joint_names_expr=["Wrist_Pitch"], joint_effort_limit=30, stiffness=12, damping=0.5
         ),
         "wrist_roll": ImplicitActuatorCfg(
-            joint_names_expr=["Wrist_Roll"], effort_limit_sim=30, stiffness=7, damping=0.5
+            joint_names_expr=["Wrist_Roll"], joint_effort_limit=30, stiffness=7, damping=0.5
         ),
         "gripper": ImplicitActuatorCfg(
-            joint_names_expr=["Jaw"], effort_limit_sim=30, stiffness=4, damping=0.3
+            joint_names_expr=["Jaw"], joint_effort_limit=30, stiffness=4, damping=0.3
         ),
     },
 )
@@ -106,22 +106,22 @@ SO101_HIGH_PD_CFG = SO101_CFG.copy()
 SO101_HIGH_PD_CFG.spawn.rigid_props.disable_gravity = True
 SO101_HIGH_PD_CFG.actuators = {
     "rotation": ImplicitActuatorCfg(
-        joint_names_expr=["Rotation"], effort_limit_sim=30, stiffness=400, damping=80
+        joint_names_expr=["Rotation"], joint_effort_limit=30, stiffness=400, damping=80
     ),
     "pitch": ImplicitActuatorCfg(
-        joint_names_expr=["Pitch"], effort_limit_sim=30, stiffness=400, damping=80
+        joint_names_expr=["Pitch"], joint_effort_limit=30, stiffness=400, damping=80
     ),
     "elbow": ImplicitActuatorCfg(
-        joint_names_expr=["Elbow"], effort_limit_sim=30, stiffness=400, damping=80
+        joint_names_expr=["Elbow"], joint_effort_limit=30, stiffness=400, damping=80
     ),
     "wrist_pitch": ImplicitActuatorCfg(
-        joint_names_expr=["Wrist_Pitch"], effort_limit_sim=30, stiffness=200, damping=40
+        joint_names_expr=["Wrist_Pitch"], joint_effort_limit=30, stiffness=200, damping=40
     ),
     "wrist_roll": ImplicitActuatorCfg(
-        joint_names_expr=["Wrist_Roll"], effort_limit_sim=30, stiffness=200, damping=40
+        joint_names_expr=["Wrist_Roll"], joint_effort_limit=30, stiffness=200, damping=40
     ),
     "gripper": ImplicitActuatorCfg(
-        joint_names_expr=["Jaw"], effort_limit_sim=30, stiffness=20, damping=2
+        joint_names_expr=["Jaw"], joint_effort_limit=30, stiffness=20, damping=2
     ),
 }
 """High-PD, gravity-off copy for differential IK (as ``FRANKA_PANDA_HIGH_PD_CFG``)."""

@@ -105,10 +105,25 @@ def isaac(monkeypatch):
     class VariationBaseCfg:
         enabled: bool = False
 
+    class ChoiceSampler:
+        """Arena's, but it hands out its choices in turn rather than at random."""
+
+        choices = ()
+
+        def set_choices(self, choices):
+            self.choices = tuple(choices)
+
+        def sample(self, num_samples, env_ids=None):
+            return [self.choices[i % len(self.choices)] for i in range(num_samples)]
+
     class RunTimeVariationBase:
         def __init__(self, cfg, name):
             self.cfg, self.name = cfg, name
-            self._sampler = MagicMock(name=f"{name} sampler")
+            self._sampler = ChoiceSampler()
+
+        def validate_replay_samples(self, samples):
+            assert self._sampler.choices, "requires a non-empty 'choices' sequence"
+            assert all(sample in self._sampler.choices for sample in samples), "must belong to 'choices'"
 
     class ParallelJawGripper:
         def get_opening_width_m(self, world):
@@ -120,6 +135,16 @@ def isaac(monkeypatch):
 
     class ObservationGroupCfg:
         pass
+
+    @dataclasses.dataclass
+    class ImplicitActuatorCfg:
+        """The fields of Isaac Lab's ImplicitActuatorCfg that the SO-101 configs set. A mock would take any name, also
+        one that Isaac Lab has removed."""
+
+        joint_names_expr: list[str]
+        joint_effort_limit: float
+        stiffness: float
+        damping: float
 
     @dataclasses.dataclass
     class UsdFileCfg:
@@ -158,7 +183,7 @@ def isaac(monkeypatch):
             "RunTimeVariationBase": RunTimeVariationBase,
             "VariationBaseCfg": VariationBaseCfg,
         },
-        "isaaclab.actuators": {},
+        "isaaclab.actuators": {"ImplicitActuatorCfg": ImplicitActuatorCfg},
         "isaaclab.assets.articulation": {},
         "isaaclab.controllers.differential_ik_cfg": {},
         "isaaclab.devices": {},
