@@ -1,8 +1,7 @@
 """SO-101 for Isaac Lab and Isaac Lab Arena.
 
-Arena: an Arena that loads plugins imports the embodiments, teleop devices and retargeters through this package's
-``isaaclab_arena.plugins`` entry points. Otherwise call :func:`register` after ``SimulationApp`` starts (imports
-Isaac Lab).
+Arena: Arena (0.4.0 or later) imports the embodiments, teleop devices and retargeters through this package's
+``isaaclab_arena.plugins`` entry points, so installing the package is enough.
 Isaac Lab alone: import the robot configs from :mod:`isaaclab_so101.assets` after the app starts.
 The constants below are pure Python and safe to import anywhere.
 """
@@ -56,7 +55,8 @@ _REGISTERED = False
 
 
 def register() -> None:
-    """Import modules so ``@register_asset`` / device / retargeter decorators run."""
+    """Register the embodiments, devices and retargeters now, as Arena's plugin loader does on its first registry
+    lookup. Only code from before Arena loaded plugins needs it."""
     global _REGISTERED
     if _REGISTERED:
         return

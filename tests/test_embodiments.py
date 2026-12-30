@@ -98,7 +98,8 @@ def test_arena_plugins_register_the_embodiments_and_teleop_devices_without_kit(i
     )
 
     for plugin in entry_points(group="isaaclab_arena.plugins"):
-        plugin.load()
+        if plugin.dist.name == "isaaclab-so101":  # Arena's environment has examples/arena's plugin too
+            plugin.load()
 
     assert assets.keys() == {"so101_abs_joint", "so101_rel_joint", "so101_ik", "so101_abs_ik"}
     assert devices.keys() == {"so101_gamepad", "so101_leader"}
@@ -182,13 +183,21 @@ def test_color_variation_paints_each_resetting_env_a_drawn_colour(isaac, cls_nam
     material = SimpleNamespace(device="cpu")
     material.write_channels = lambda materials, channels, env_ids: writes.append((materials, channels, env_ids))
     env = SimpleNamespace(scene={"robot_color": material})
-    sampler = SimpleNamespace(sample=lambda n, choices, env_ids: [choices[1], choices[0]][:n])
     env_ids = torch.tensor([3, 5])
-    term.func(env, env_ids, **{**term.params, "sampler": sampler})
+    term.func(env, env_ids, **term.params)
 
     ((materials, channels, written_ids),) = writes
     assert materials == [material] and written_ids is env_ids
-    assert torch.equal(channels["color"], torch.tensor([[[0.0, 0.0, 0.5], [1.0, 0.0, 0.0]]]))
+    assert torch.equal(channels["color"], torch.tensor([[[1.0, 0.0, 0.0], [0.0, 0.0, 0.5]]]))
+
+
+def test_color_variation_replays_only_its_own_colours(isaac):
+    variation = isaac.so101.SO101IKEmbodiment().variations["color"]
+    variation.cfg.colors = ["#ff0000", [0.0, 0.0, 0.5], (0.5, 0.0, 0.0)]
+    # Arena validates the recorded draws, read from JSON, before _prepare_at_build_time.
+    variation.validate_replay_samples([[0.0, 0.0, 0.5], "#ff0000", [0.5, 0.0, 0.0]])
+    with pytest.raises(AssertionError, match="must belong"):
+        variation.validate_replay_samples(["#00ff00"])
 
 
 def test_color_variation_without_colours_fails_the_build(isaac):

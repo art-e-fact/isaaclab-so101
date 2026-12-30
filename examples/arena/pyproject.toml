@@ -1,0 +1,18 @@
+# Packages so101_table.py as an Arena plugin, so that Arena finds the environment by name once this is installed.
+# setup.sh installs it into Arena's environment; this directory is not a uv project to sync.
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "so101-table"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["isaaclab-so101"]
+
+# Arena imports these modules on its first registry lookup, which registers the environment.
+[project.entry-points."isaaclab_arena.plugins"]
+so101_table = "so101_table"
+
+[tool.setuptools]
+py-modules = ["so101_table"]

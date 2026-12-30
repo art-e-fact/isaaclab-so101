@@ -265,13 +265,23 @@ class SO101ColorVariation(RunTimeVariationBase):
         super().__init__(cfg=cfg if cfg is not None else SO101ColorVariationCfg(), name=name)
         self._embodiment = embodiment
 
-    def _prepare_at_build_time(self) -> None:
+    def _set_sampler_choices(self) -> None:
+        """Check ``cfg.colors`` and hand them to the sampler, which draws and validates replays from its own copy."""
         assert self.cfg.colors, (
             f"The SO-101's '{self.name}' variation is enabled but lists no colours; set, for example,"
             f" {self._embodiment.registry_name}.{self.name}.colors: ['#d0201f', '#202020']."
         )
         for color in self.cfg.colors:
             linear_rgb(color)  # a typo fails the build, not the first reset
+        # As lists, which is how a recorded (r, g, b) comes back from Arena's JSON.
+        self._sampler.set_choices([c if isinstance(c, str) else list(c) for c in self.cfg.colors])
+
+    def validate_replay_samples(self, samples: list) -> None:
+        self._set_sampler_choices()  # Arena validates a replay before it prepares the build
+        super().validate_replay_samples(samples)
+
+    def _prepare_at_build_time(self) -> None:
+        self._set_sampler_choices()
         self._embodiment.scene_config.robot_color = SO101_COLOR_CFG
         # Arena applies spawn addons when it collects the scene config, after this, so they survive so101_ik
         # replacing scene_config.robot.
@@ -281,15 +291,15 @@ class SO101ColorVariation(RunTimeVariationBase):
         return "robot_color_variation", EventTermCfg(
             func=write_drawn_colors,
             mode="reset",
-            params={"material_cfg": SceneEntityCfg("robot_color"), "colors": self.cfg.colors, "sampler": self._sampler},
+            params={"material_cfg": SceneEntityCfg("robot_color"), "sampler": self._sampler},
         )
 
 
-def write_drawn_colors(env, env_ids: torch.Tensor, material_cfg: SceneEntityCfg, colors: list, sampler) -> None:
-    """Event term: paint the arm of each of ``env_ids`` a colour ``sampler`` draws from ``colors``. The sampler hands
-    each draw, as listed, to Arena's variation recorder."""
+def write_drawn_colors(env, env_ids: torch.Tensor, material_cfg: SceneEntityCfg, sampler) -> None:
+    """Event term: paint the arm of each of ``env_ids`` a colour ``sampler`` draws. The sampler hands each draw, as
+    listed in the variation's ``colors``, to Arena's variation recorder."""
     material = env.scene[material_cfg.name]
-    drawn = sampler.sample(len(env_ids), list(colors), env_ids=env_ids)
+    drawn = sampler.sample(len(env_ids), env_ids=env_ids)
     rgb = torch.tensor([linear_rgb(c) for c in drawn], device=material.device)
     material.write_channels([material], {"color": rgb[None]}, env_ids)
 

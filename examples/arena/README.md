@@ -8,6 +8,7 @@ embodiment headless.
 |------|---------|
 | [`setup.sh`](setup.sh) | Builds and activates the environment that runs everything here |
 | [`so101_table.py`](so101_table.py) | The Arena environment; copy it to [start your own](#your-own-environment) |
+| [`pyproject.toml`](pyproject.toml) | Packages the environment as an Arena plugin, so that Arena finds it by name |
 | [`smoke_test.py`](smoke_test.py) | Headless checks of every embodiment |
 | [`natural_tour.py`](natural_tour.py) | The [natural gamepad layout](../../README.md#natural-gamepad-layout) on a scripted gamepad, recorded |
 
@@ -15,11 +16,14 @@ embodiment headless.
 
 `setup.sh` clones [IsaacLab-Arena](https://github.com/isaac-sim/IsaacLab-Arena) at a pinned commit into
 `IsaacLab-Arena/`, runs `uv sync` there (Isaac Sim, Isaac Lab from Arena's submodule and Arena, from Arena's own
-lock), installs isaaclab-so101 from `../..` editable into that environment, and activates it. No Docker.
+lock), installs isaaclab-so101 from `../..` and this example editable into that environment, and activates it. No
+Docker.
 
-Requirements: Linux x86_64, a GPU and driver that
-[Isaac Sim 6.1 supports](https://docs.isaacsim.omniverse.nvidia.com/6.1.0/installation/requirements.html),
-[uv](https://docs.astral.sh/uv/getting-started/installation/), git, and about 40 GB of disk.
+Requirements: Linux x86_64, a GPU that
+[Isaac Sim 6.2 supports](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/installation/requirements.html) with NVIDIA
+driver 580 or newer, [uv](https://docs.astral.sh/uv/getting-started/installation/), git, CMake and a C++ compiler
+(some of Arena's dependencies build from source), and about 40 GB of disk. Arena syncs only with the uv version it
+pins; `setup.sh` runs that one through `uvx`, whichever you have installed.
 
 ```bash
 cd examples/arena
@@ -39,16 +43,14 @@ behind it; `showcase/test_natural_gamepad.py` turns them into a verdict (see [Sh
 ## Teleoperate
 
 Arena environments run through Isaac Lab's own scripts: `--external_callback` names a function that registers the
-Arena environment given by `--task`, and `--external_environment_class_path` tells that function where ours is
-(`setup.sh` puts this directory on `PYTHONPATH` for it). The flags the environment defines
-(`SO101TableEnvironmentCfg` in `so101_table.py`) are accepted next to Isaac Lab's own. This opens the Isaac Sim
-window; the keyboard bindings print in the terminal.
+Arena environment given by `--task` with Isaac Lab. Arena knows `so101_table` because this example is an Arena plugin,
+which `setup.sh` installs. The flags the environment defines (`SO101TableEnvironmentCfg` in `so101_table.py`) are
+accepted next to Isaac Lab's own. This opens the Isaac Sim window; the keyboard bindings print in the terminal.
 
 ```bash
 python IsaacLab-Arena/submodules/IsaacLab/scripts/environments/teleoperation/teleop_se3_agent.py --viz kit \
   --external_callback isaaclab_arena.environments.isaaclab_interop.environment_registration_callback \
-  --task so101_table --external_environment_class_path so101_table:SO101TableEnvironment \
-  --embodiment so101_ik --teleop_device keyboard
+  --task so101_table --embodiment so101_ik --teleop_device keyboard
 ```
 
 The first launch compiles RTX shaders, which can take several minutes with no terminal output after
@@ -70,8 +72,7 @@ Same flags, with Isaac Lab's recorder and where to write the HDF5 file:
 ```bash
 python IsaacLab-Arena/submodules/IsaacLab/scripts/tools/record_demos.py --viz kit \
   --external_callback isaaclab_arena.environments.isaaclab_interop.environment_registration_callback \
-  --task so101_table --external_environment_class_path so101_table:SO101TableEnvironment \
-  --embodiment so101_abs_ik --teleop_device so101_gamepad \
+  --task so101_table --embodiment so101_abs_ik --teleop_device so101_gamepad \
   --dataset_file datasets/so101_lift.hdf5 --num_demos 5
 ```
 
@@ -80,19 +81,24 @@ in the main README.
 
 ## Your own environment
 
-Copy `so101_table.py`. The one SO-101-specific step is calling `isaaclab_so101.register()` inside `build()`:
-it imports Isaac Lab, so it has to run after the simulation app starts.
+Copy `so101_table.py` and `pyproject.toml`. Rename the environment, the module and, in `pyproject.toml`, the project
+too, or the copy replaces this example when you install it. With the environment active, install it with
+`uv pip install -e <directory>`.
+
+`@register_environment` puts the class in Arena's registry under its `name`, and the `isaaclab_arena.plugins` entry
+point makes Arena import the module. Arena reads entry points from the installed package, so install it again after
+changing them. The SO-101 needs no code of its own: isaaclab-so101 is a plugin too, so `so101_ik` and the others are
+there by name.
 
 ## Arena version
 
-`ARENA_REV` in `setup.sh` pins the IsaacLab-Arena commit (v0.3.1: the head of `release/0.3.1`, 2026-10-09; Arena
+`ARENA_REV` in `setup.sh` pins the IsaacLab-Arena commit (v0.4.0: the head of `release/0.4.0`, 2026-12-11; Arena
 tags no releases). Arena pins Isaac Lab through its `submodules/IsaacLab` and Isaac Sim through its `uv.lock`, so that
-one SHA fixes the whole stack: here Isaac Lab 91a0906, from before the 3.0.0 release, and Isaac Sim 6.1. The clone is
+one SHA fixes the whole stack: here Isaac Lab 3.0.0 and Isaac Sim 6.2. The clone is
 blobless and leaves Arena's LFS files (docs images, test data) as pointers: about 200 MB with the Isaac Lab
 submodule. To move the pin, change `ARENA_REV` and source the script again; it checks the managed clone out at the
 new commit and re-syncs. `ARENA_DIR=/path/to/IsaacLab-Arena` uses a checkout of your own instead, at whatever
 commit it is on.
 
-Until 2026-09-25 this directory was a uv project of its own, stuck on an older Arena commit: Arena dropped its
-Isaac Lab wheel install on 2026-09-03, and Arena `main` installs Isaac Lab editable from its submodule, which only
-Arena's own environment can do.
+`pyproject.toml` only packages the example; there is no `uv sync` to run here. Arena installs Isaac Lab editable from
+its submodule, which only Arena's own environment can do.

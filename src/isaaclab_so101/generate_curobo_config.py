@@ -59,7 +59,7 @@ _DEFAULT_OUTPUT_DIR = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".c
 _CUROBO_SPHERE_MARKER = "curobo_collider_sphere"
 
 
-# Matches ImplicitActuatorCfg.effort_limit_sim on the SO-101 embodiment.
+# Matches ImplicitActuatorCfg.joint_effort_limit on the SO-101 embodiment.
 _DEFAULT_JOINT_EFFORT = 30.0
 # Sensible placeholder when the exporter left velocity at 0 / missing.
 _DEFAULT_JOINT_VELOCITY = 10.0

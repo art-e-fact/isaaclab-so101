@@ -1,10 +1,12 @@
 """SO-101 on a table with a cube to lift: a minimal Arena environment for the isaaclab_so101 embodiments.
 
-Arena has no plugin discovery, so Isaac Lab's scripts load this class by path, through Arena's callback:
+An Arena plugin (see pyproject.toml): Arena imports this module on its first registry lookup, which registers the
+environment under its name. Isaac Lab's scripts reach it through Arena's callback:
 
     --external_callback isaaclab_arena.environments.isaaclab_interop.environment_registration_callback
-    --task so101_table --external_environment_class_path so101_table:SO101TableEnvironment --embodiment so101_ik
+    --task so101_table --embodiment so101_ik
 
+That lookup can come before the simulation app starts, so whatever needs the running app is imported in ``build()``.
 The robot sits at the env origin facing +X; the cube is 25 cm in front of it.
 """
 
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from isaaclab_arena.assets.register import register_environment
 from isaaclab_arena.environments.arena_environment_factory import ArenaEnvironmentCfg, ArenaEnvironmentFactory
 
 # Env frame, metres. The table top is at z=0.03, where the robot mesh bottom is; the cube is 4.8 cm.
@@ -33,20 +36,16 @@ class SO101TableEnvironmentCfg(ArenaEnvironmentCfg):
     """True: never end an episode on success (for RL training)."""
 
 
+@register_environment
 class SO101TableEnvironment(ArenaEnvironmentFactory[SO101TableEnvironmentCfg]):
     name = "so101_table"
     _legacy_argparse_cfg_type = SO101TableEnvironmentCfg
 
     def build(self, cfg: SO101TableEnvironmentCfg):
-        import isaaclab_so101
         from isaaclab_arena.environments.isaaclab_arena_environment import IsaacLabArenaEnvironment
         from isaaclab_arena.scene.scene import Scene
         from isaaclab_arena.tasks.lift_object_task import LiftObjectTaskRL
         from isaaclab_arena.utils.pose import Pose
-
-        # Registers the so101_* embodiments and devices. It imports Isaac Lab, so it must run
-        # after the simulation app starts, which is why it lives here and not at module level.
-        isaaclab_so101.register()
 
         table = self.asset_registry.get_asset_by_name("maple_table_robolab")()
         table.set_initial_pose(Pose(position_xyz=TABLE_POS))
