@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): befo
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Added
 
 - The `camera_objective` param, `{"diameter": m, "length": m}`, and `set_camera_objective` on the embodiments, and
@@ -31,6 +33,8 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): befo
   `effort_limit_sim`. The configs set `joint_effort_limit`, its replacement; the limits stay the same.
 
 ## [0.2.0] - 2026-11-24
+
+Released on GitHub only, not on PyPI.
 
 ### Added
 
@@ -85,6 +89,7 @@ First release on PyPI.
 - The license metadata is `(MIT OR Apache-2.0) AND Apache-2.0`, because the shipped NVIDIA SO-101 USD is
   Apache-2.0 only. `NOTICE` carries its attribution.
 
-[Unreleased]: https://github.com/art-e-fact/isaaclab-so101/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/art-e-fact/isaaclab-so101/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/art-e-fact/isaaclab-so101/releases/tag/v0.3.0
 [0.2.0]: https://github.com/art-e-fact/isaaclab-so101/releases/tag/v0.2.0
 [0.1.0]: https://github.com/art-e-fact/isaaclab-so101/releases/tag/v0.1.0
