@@ -51,6 +51,8 @@ One-time setup:
 
 To release:
 
-1. Set `version` in `pyproject.toml`. In `CHANGELOG.md`, move the changes under a heading for that version and
-   replace `Unreleased` with the date.
+1. Set `version` in `pyproject.toml`, and run `uv lock` in `examples/isaaclab`, whose lock file names it. In
+   `CHANGELOG.md`, move the changes under a heading for that version and replace `Unreleased` with the date.
 2. Merge, then publish a GitHub release tagged `v<version>`. The workflow refuses a tag that doesn't match.
+3. Approve the `pypi` deployment in that release's workflow run. GitHub drops it after 30 days, and the upload
+   fails.

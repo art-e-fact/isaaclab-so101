@@ -420,14 +420,16 @@ To regenerate the URDF and the collision spheres, or to edit the hand-placed jaw
 
 ## Compatibility
 
-The Arena parts need Arena 0.4.0 or later; [0.2.0](https://github.com/art-e-fact/isaaclab-so101/releases/tag/v0.2.0)
-is the last version for Arena v0.3.1. Tested combinations, where `main` is this version. Arena tags no releases
-(v0.4.0 is its `release/0.4.0` branch), so its rows name commits.
+The Arena parts need Arena 0.4.0 or later. The last version for Arena v0.3.1 is
+[0.2.0](https://github.com/art-e-fact/isaaclab-so101/releases/tag/v0.2.0), which is on GitHub but not on PyPI: append
+`@v0.2.0` to the git URL under [Install](#install).
+
+Tested combinations. Arena tags no releases (v0.4.0 is its `release/0.4.0` branch), so its rows name commits.
 
 | isaaclab-so101 | Arena | Isaac Lab | Isaac Sim | lerobot | cuRobo | Checked by |
 |----------------|-------|-----------|-----------|---------|--------|------------|
-| `main` | none | 3.0.0 | 6.2.0.0 | | | [`examples/isaaclab`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/isaaclab): joint sweep and SO101-Reach training, PhysX |
-| `main` | v0.4.0 0170057 | 3.0.0, Arena's submodule | 6.2.0.0 | | 0.8, at 78fd485 | [`examples/arena`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/arena) smoke test |
+| 0.3.0 | none | 3.0.0 | 6.2.0.0 | | | [`examples/isaaclab`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/isaaclab): joint sweep and SO101-Reach training, PhysX |
+| 0.3.0 | v0.4.0 0170057 | 3.0.0, Arena's submodule | 6.2.0.0 | | 0.8, at 78fd485 | [`examples/arena`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/arena) smoke test |
 | 0.2.0 | v0.3.1 c7edf3a | 91a0906 (before 3.0.0), Arena's submodule | 6.1.0.0 | | | [`examples/arena`](https://github.com/art-e-fact/isaaclab-so101/tree/v0.2.0/examples/arena) smoke test |
 | 1a15fba (before 0.1.0) | aa36f19 | bb0c8e1 | 6.1.0.0 | 0.6.1 | 0.8, at 8e734f3 | [arena-shape-sorting](https://github.com/art-e-fact/arena-shape-sorting/): headless policy runs and dataset generation |
 
