@@ -6,9 +6,10 @@ For maintainers. The tests and the showcase are in the [README](../README.md#dev
 
 ### Regenerating
 
-`generate_curobo_config` converts the USD to URDF (Isaac Sim), fits collision spheres (cuRobo, CUDA) and writes the
-YAML. It never writes into the installed package: the default output is `~/.cache/isaaclab_so101/curobo`, and a
-checkout refreshes the shipped files with `--output-dir` (`meshes/` stays untracked):
+`generate_curobo_config` converts the USD to URDF (Isaac Sim), fits collision spheres (cuRobo, CUDA) and writes
+`so101.yml` and, from it, `so101_arena.yml`: the same robot in the frames of Arena's `ik_reachable` check. It never
+writes into the installed package: the default output is `~/.cache/isaaclab_so101/curobo`, and a checkout refreshes the
+shipped files with `--output-dir` (`meshes/` stays untracked):
 
 ```bash
 # Inside the Isaac Sim / Arena env (needs CUDA + nvidia-curobo)

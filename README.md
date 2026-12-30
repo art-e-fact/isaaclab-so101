@@ -388,6 +388,7 @@ planner = MotionPlanner(MotionPlannerCfg.create(robot=robot_cfg()))
 | File | Purpose |
 |------|---------|
 | `embodiments/data/curobo/so101.yml` | cuRobo `robot_cfg`: collision spheres, self-collision ignore matrix, locked Jaw, home pose; plans target `tcp`, objects attach at `tcp` |
+| `embodiments/data/curobo/so101_arena.yml` | The same robot in the frames of Arena's `ik_reachable` check (below) |
 | `embodiments/data/curobo/urdf/SO-ARM101-USD.urdf` | Kinematics matching the sim joint names, plus the fixed `tcp` link at `TCP_OFFSET` |
 | `embodiments/data/curobo/meshes/` | Link meshes (41 MB), neither shipped nor in git: planning runs without them, a view that draws the robot does not |
 
@@ -398,10 +399,21 @@ cuRobo's `ViserVisualizer` with `add_robot_to_scene` is such a view: give it the
 **Supported cuRobo: 0.8.** `so101.yml` and `robot_cfg()` target the 0.8 API (`curobo.motion_planner`), which is
 what the shape-sorting demo plans with and Arena 0.4.0 installs (`78fd485`). Isaac Lab's `isaaclab_mimic` planner
 still pins cuRobo 0.7.7 (`ebb7170`): 0.8.0 removed every module it imports, and 0.7.7's loader rejects this YAML
-(`tool_frames` instead of `ee_link`, `format_version`), so no environment can hold both. SO-101 registers no
-`CuroboEmbodimentCfg` yet, so Arena's `ik_reachable` placement check does not work with it. The YAML's
-`isaaclab_so101:` block already carries what that registration needs (`ee_link_name`, the gripper joint with its open
-and closed positions, `hand_link_names`).
+(`tool_frames` instead of `ee_link`, `format_version`), so no environment can hold both.
+
+**Arena's reachability check.** While Arena builds an env, its `ik_reachable` check rejects a random layout in which the
+robot cannot grasp an object that the task marks (`PickAndPlaceTask` marks the object and its destination). It is on by
+default for a robot with a cuRobo config, and every SO-101 embodiment has one: installing the package is enough.
+
+The check asks for one grasp: from straight above, 2 cm over the object's origin. The SO-101 holds it for objects about
+7 to 26 cm from its shoulder axis, measured for a cube on the table top that the arm stands on. Farther out the arm has
+to tilt the gripper (by 30° it reaches 35 cm), and the check rejects the layout.
+
+Limit where the objects may land, for example with Arena's `PositionLimitsBox`: the more layouts are out of reach, the
+longer the build. On Arena 0.4.0 the check added about 2 s per env with two objects close to the arm, and 9 s with them
+anywhere on a 0.7 x 1 m table. Arena solves new layouts, for every env, whenever one env has used up its own. Leave the
+check out ([how](https://isaac-sim.github.io/IsaacLab-Arena/release/0.4.0/pages/concepts/object_placement/validation.html#enabling-and-disabling-checks))
+to train with many envs, and for a robot whose initial pose is a `PosePerEnv`, which it cannot handle.
 
 To regenerate the URDF and the collision spheres, or to edit the hand-placed jaw spheres, see the
 [development notes](https://github.com/art-e-fact/isaaclab-so101/blob/main/docs/development.md#curobo-assets).
@@ -415,14 +427,14 @@ is the last version for Arena v0.3.1. Tested combinations, where `main` is this 
 | isaaclab-so101 | Arena | Isaac Lab | Isaac Sim | lerobot | cuRobo | Checked by |
 |----------------|-------|-----------|-----------|---------|--------|------------|
 | `main` | none | 3.0.0 | 6.2.0.0 | | | [`examples/isaaclab`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/isaaclab): joint sweep and SO101-Reach training, PhysX |
-| `main` | v0.4.0 0170057 | 3.0.0, Arena's submodule | 6.2.0.0 | | | [`examples/arena`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/arena) smoke test |
+| `main` | v0.4.0 0170057 | 3.0.0, Arena's submodule | 6.2.0.0 | | 0.8, at 78fd485 | [`examples/arena`](https://github.com/art-e-fact/isaaclab-so101/tree/main/examples/arena) smoke test |
 | 0.2.0 | v0.3.1 c7edf3a | 91a0906 (before 3.0.0), Arena's submodule | 6.1.0.0 | | | [`examples/arena`](https://github.com/art-e-fact/isaaclab-so101/tree/v0.2.0/examples/arena) smoke test |
 | 1a15fba (before 0.1.0) | aa36f19 | bb0c8e1 | 6.1.0.0 | 0.6.1 | 0.8, at 8e734f3 | [arena-shape-sorting](https://github.com/art-e-fact/arena-shape-sorting/): headless policy runs and dataset generation |
 
 Known gaps:
 
-- **cuRobo 0.7.7**, which Isaac Lab's `isaaclab_mimic` pins, cannot load the shipped config, and Arena's `ik_reachable`
-  placement check has no SO-101 to check with (see [cuRobo planning assets](#curobo-planning-assets)).
+- **cuRobo 0.7.7**, which Isaac Lab's `isaaclab_mimic` pins, cannot load the shipped config (see
+  [cuRobo planning assets](#curobo-planning-assets)).
 - **Newton** cannot load the USD yet: it carries its own world joint, and Newton won't merge it with the one
   `fix_root_link` adds.
 

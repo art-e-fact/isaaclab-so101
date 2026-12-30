@@ -21,6 +21,7 @@ _ISAAC_DEPENDENT = (
     "retargeters",
     "embodiments",
     "embodiments.so101",
+    "embodiments.reachability",
 )
 
 
@@ -157,6 +158,25 @@ def isaac(monkeypatch):
         make_uninstanceable: bool = False
         func: object = "spawn_from_usd"
 
+    @dataclasses.dataclass
+    class CuroboEmbodimentCfg:
+        """The fields that Arena's CuroboEmbodimentCfg requires."""
+
+        robot_cfg_template: str
+        robot_urdf: str
+        robot_name: str
+        ee_link_name: str
+        gripper_joint_names: list[str]
+        gripper_open_joint_pos: dict[str, float]
+        gripper_closed_joint_pos: dict[str, float]
+        hand_link_names: list[str]
+
+    curobo_cfgs = {}
+
+    def register_curobo_cfg(embodiment_name, cfg):
+        assert embodiment_name not in curobo_cfgs, f"already registered for embodiment '{embodiment_name}'"
+        curobo_cfgs[embodiment_name] = cfg
+
     # Attributes the tests rely on. Anything else these modules import is a MagicMock.
     real_attrs = {
         "isaaclab.devices.device_base": {"DeviceBase": DeviceBase, "DeviceCfg": DeviceCfg},
@@ -196,6 +216,11 @@ def isaac(monkeypatch):
         "isaaclab_arena.embodiments.common.arm_mode": {},
         "isaaclab_arena.utils.pose": {},
         "isaaclab_arena.variations.choice_sampler": {},
+        "isaaclab_arena_curobo.curobo_embodiment_cfg": {"CuroboEmbodimentCfg": CuroboEmbodimentCfg},
+        "isaaclab_arena_curobo.embodiment_curobo_registry": {
+            "register_curobo_cfg": register_curobo_cfg,
+            "_CUROBO_EMBODIMENT_CFGS": curobo_cfgs,
+        },
     }
     # carb.input is unavailable while the isaaclab_so101 modules import, as in Isaac Sim before Kit loads its input
     # plugin: a device must look GamepadInput up when constructed, not at import.

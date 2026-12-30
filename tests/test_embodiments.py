@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import dataclasses
+import importlib.abc
 import math
 import sys
 from importlib.metadata import entry_points
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -89,6 +91,8 @@ def test_arena_plugins_register_the_embodiments_and_teleop_devices_without_kit(i
     for name in ("carb", "omni", "isaacsim"):
         monkeypatch.setitem(sys.modules, name, None)  # importing it raises ImportError
     assets, devices, retargeters = {}, {}, {}
+    curobo_cfgs = sys.modules["isaaclab_arena_curobo.embodiment_curobo_registry"]._CUROBO_EMBODIMENT_CFGS
+    curobo_cfgs.clear()  # from the fixture's import
     register = sys.modules["isaaclab_arena.assets.register"]
     # Arena keys an asset on its registry_name, a device on its name and a retargeter on its (device, embodiment).
     monkeypatch.setattr(register, "register_asset", lambda cls: assets.setdefault(cls.registry_name, cls))
@@ -103,6 +107,7 @@ def test_arena_plugins_register_the_embodiments_and_teleop_devices_without_kit(i
 
     assert assets.keys() == {"so101_abs_joint", "so101_rel_joint", "so101_ik", "so101_abs_ik"}
     assert devices.keys() == {"so101_gamepad", "so101_leader"}
+    assert curobo_cfgs.keys() == {"so101"}
     # Arena builds a device's cfg through the retargeter registered for its (device, embodiment) pair.
     pairs = {("so101_leader", "so101_abs_joint"), ("so101_gamepad", "so101_ik"), ("so101_gamepad", "so101_abs_ik")}
     assert pairs <= retargeters.keys()
@@ -128,6 +133,43 @@ def test_registry_key_is_set_for_every_arena(isaac, cls_name):
     # Arena asserts registry_name is set in the class body itself; before isaac-sim/IsaacLab-Arena#1507 it keyed on name.
     assert "registry_name" in vars(cls)
     assert cls.registry_name == cls.name
+
+
+@pytest.mark.parametrize("cls_name", EMBODIMENTS)
+def test_arena_finds_a_curobo_config_for_its_reachability_check(isaac, cls_name):
+    registered = sys.modules["isaaclab_arena_curobo.embodiment_curobo_registry"]._CUROBO_EMBODIMENT_CFGS
+    # As Arena looks it up: the first class of the embodiment's hierarchy whose own registry_name has a config.
+    names = [vars(cls).get("registry_name") for cls in getattr(isaac.so101, cls_name).__mro__]
+    cfg = next(registered[name] for name in names if name in registered)
+    assert Path(cfg.robot_cfg_template).name == "so101_arena.yml"
+    assert Path(cfg.robot_cfg_template).is_file() and Path(cfg.robot_urdf).is_file()
+
+
+@pytest.mark.parametrize("missing", ["curobo.inverse_kinematics", "isaaclab_arena_curobo"])
+def test_embodiments_load_on_an_arena_without_curobo(isaac, monkeypatch, missing):
+    # An import error here would break every registry lookup, as Arena imports this module on the first one.
+    _hide(monkeypatch, isaac.reachability, missing)
+    importlib.import_module("isaaclab_so101.embodiments.reachability")
+
+
+def test_a_broken_curobo_install_is_reported(isaac, monkeypatch):
+    _hide(monkeypatch, isaac.reachability, "yourdfpy")  # one of cuRobo's own dependencies
+    with pytest.raises(ModuleNotFoundError, match="yourdfpy"):
+        importlib.import_module("isaaclab_so101.embodiments.reachability")
+
+
+def _hide(monkeypatch, reachability, missing):
+    """Make importing Arena's cuRobo extension fail for want of ``missing``, and unload our module that imports it."""
+
+    class Finder(importlib.abc.MetaPathFinder):
+        def find_spec(self, name, path, target=None):
+            if name.startswith("isaaclab_arena_curobo"):
+                raise ModuleNotFoundError(f"No module named '{missing}'", name=missing)
+
+    for name in [name for name in sys.modules if name.startswith("isaaclab_arena_curobo")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.delitem(sys.modules, reachability.__name__)
+    monkeypatch.setattr(sys, "meta_path", [Finder(), *sys.meta_path])
 
 
 @pytest.mark.parametrize("cls_name", EMBODIMENTS)

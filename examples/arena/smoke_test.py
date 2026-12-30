@@ -2,7 +2,8 @@
 
 For each embodiment, builds so101_table (Arena's lift task, whose reward reads the ee_frame),
 steps it, moves the arm away, resets, and checks the arm is back in its initial pose. Then checks
-that placing the arm, explicitly and with ``On(table)``, keeps it facing +X, that the cameras
+that placing the arm, explicitly and with ``On(table)``, keeps it facing +X, that Arena's
+``ik_reachable`` check places a cube only where the arm can grasp it from above, that the cameras
 render and the external camera follows the base, that the ``color`` variation paints each env's arm the colour it
 draws, the Franka-parity extras (EE observations, the Arena gripper, ``set_joint_initial_pos``), that ``so101_abs_ik``
 follows the natural gamepad's absolute pose commands, and that the LeRobot recorder takes the env's own frames and
@@ -15,6 +16,7 @@ Exits non-zero on the first failure.
 
 from __future__ import annotations
 
+import math
 import time
 from pathlib import Path
 
@@ -132,6 +134,84 @@ def check_placement(args) -> None:
             )
         finally:
             env.close()
+
+
+def check_reachability(args) -> None:
+    """Arena places the cube at random on the table, but only where the arm holds a straight-down grasp at it."""
+    import torch
+    from isaaclab.utils.math import quat_apply
+    from isaaclab_arena.relations.object_placer_params import ObjectPlacerParams
+    from isaaclab_arena.relations.relations import IsAnchor, On, RequiresReachability
+    from isaaclab_arena.utils.pose import Pose
+    from isaaclab_arena_curobo.ik_solver import CuroboIKSolver
+    from isaaclab_arena_curobo.utils.frame_utils import top_down_grasp_pose_from_world_poses
+    from isaaclab_arena_curobo.utils.ik_solver_utils import solve_ik_feasibility
+
+    num_envs = 8
+
+    def cube_anywhere_in_reach(arena_env) -> None:
+        table, cube = (arena_env.scene.assets[name] for name in ("maple_table_robolab", "dex_cube"))
+        table.add_relation(IsAnchor())
+        cube.disable_reset_pose()  # the placement writes the cube's pose instead
+        cube.add_relation(On(table))
+        cube.add_relation(RequiresReachability())
+        # Fail, rather than fall back to a layout out of reach, when an env finds none within reach.
+        arena_env.placer_params = ObjectPlacerParams(
+            placement_seed=0, min_unique_layouts_per_env=1, max_placement_attempts=50, allow_best_loss_fallbacks=False
+        )
+
+    env, arena_env = build(args, prepare=cube_anywhere_in_reach, num_envs=num_envs)
+    try:
+        env.reset()
+        scene = env.unwrapped.scene
+        cube = scene["dex_cube"]
+        positions = cube.data.root_pos_w.torch - scene.env_origins
+        rotations = cube.data.root_quat_w.torch
+        spread = (positions[:, :2].max(dim=0).values - positions[:, :2].min(dim=0).values).tolist()
+        assert max(spread) > 0.1, f"the cubes are not spread over the table: {positions.tolist()}"
+
+        # Solve the grasps that Arena's check asks for, and one that is out of reach, then put the arms there.
+        limits = arena_env.placer_params.reachability_config
+        solver = CuroboIKSolver.from_embodiment(
+            arena_env.embodiment,
+            position_threshold=limits.ik_position_threshold_m,
+            rotation_threshold=limits.ik_rotation_threshold_rad,
+            max_batch_size=num_envs + 1,
+        )
+        base = arena_env.embodiment.get_initial_pose()
+        cubes = [*zip(positions.tolist(), rotations.tolist()), ((0.45, 0.0, 0.055), Pose().rotation_xyzw)]
+        goals = [
+            top_down_grasp_pose_from_world_poses(tuple(pos), tuple(quat), base.position_xyz, base.rotation_xyzw, device=solver.device)
+            for pos, quat in cubes
+        ]
+        ik = solve_ik_feasibility(solver, torch.stack(goals))
+        assert not ik.feasible[-1], "a cube 45 cm in front of the arm counts as reachable"
+
+        robot = scene["robot"]
+        joint_pos = robot.data.default_joint_pos.torch.clone()
+        joint_pos[:, [robot.joint_names.index(name) for name in solver.ik_solver.joint_names]] = ik.joint_positions[:-1]
+        robot.write_joint_state_to_sim(joint_pos, torch.zeros_like(joint_pos))
+        env.unwrapped.sim.forward()
+        scene.update(dt=0.0)
+        frame = scene["ee_frame"].data
+        above_cube = positions + scene.env_origins + positions.new_tensor((0.0, 0.0, 0.02))
+        error = (frame.target_pos_w.torch[:, 0] - above_cube).norm(dim=-1).max().item()
+        # At the edge of its reach the arm only comes within Arena's tolerances of the grasp, and this solve differs a
+        # little from Arena's: allow twice as much.
+        assert error < 2 * limits.ik_position_threshold_m, f"the TCP is {error:.3f} m from a grasp Arena found reachable"
+        # The TCP's axes: -Z runs along the jaws, which close along X. The jaws point down and close along the cube's X.
+        tcp_quat, aligned = frame.target_quat_w.torch[:, 0], math.cos(2 * limits.ik_rotation_threshold_rad)
+        x, z = (positions.new_tensor(axis).expand(num_envs, 3) for axis in ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
+        down = quat_apply(tcp_quat, z)[:, 2]
+        assert (down > aligned).all(), f"the jaws do not point down: {down.tolist()}"
+        along_cube = (quat_apply(tcp_quat, x) * quat_apply(rotations, x)).sum(dim=-1)
+        assert (along_cube > aligned).all(), f"the jaws do not close along the cube's X: {along_cube.tolist()}"
+        print(
+            f"[smoke_test] reachability: OK ({num_envs} cubes over {spread[0]:.2f} x {spread[1]:.2f} m, "
+            f"TCP within {error * 1000:.1f} mm of each grasp)"
+        )
+    finally:
+        env.close()
 
 
 def check_cameras(args) -> None:
@@ -254,8 +334,6 @@ def check_parity(args) -> None:
 
 def check_natural(args) -> None:
     """so101_abs_ik takes the natural gamepad's command, an absolute TCP pose in the base frame, and the arm goes there."""
-    import math
-
     import torch
     from isaaclab.utils.math import quat_error_magnitude
 
@@ -359,7 +437,15 @@ def main() -> None:
         for embodiment_name in EMBODIMENTS:
             check(embodiment_name, args)
             teardown_simulation_app(make_new_stage=True)
-        for check_fn in (check_placement, check_cameras, check_color_variation, check_parity, check_natural, check_recorder):
+        for check_fn in (
+            check_placement,
+            check_reachability,
+            check_cameras,
+            check_color_variation,
+            check_parity,
+            check_natural,
+            check_recorder,
+        ):
             check_fn(args)
             teardown_simulation_app(make_new_stage=True)
         print("[smoke_test] all checks OK")
