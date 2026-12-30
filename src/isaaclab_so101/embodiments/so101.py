@@ -319,6 +319,7 @@ class SO101EmbodimentBase(EmbodimentBase):
     keeps it facing that way, and relations such as ``On(table)`` place it facing that way.
     """
 
+    registry_name = "so101"  # the robot family, which the cuRobo config in reachability.py is registered for
     default_arm_mode = ArmMode.SINGLE_ARM
 
     def __init__(

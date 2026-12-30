@@ -11,6 +11,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): befo
   `with_camera_objective` in `isaaclab_so101.assets` for Isaac Lab: a collider for a wrist camera objective larger
   than the USD's (13 mm across, 13.4 mm long), on the USD's lens axis from the camera board (`CAMERA_BOARD_FRONT`,
   `CAMERA_OBJECTIVE_AXIS`).
+- A cuRobo config for Arena's `ik_reachable` placement check, registered for every SO-101 embodiment. The check is on by
+  default, so an env that places the objects of a `PickAndPlaceTask` at random now keeps only layouts in which the arm
+  can grasp them from straight above, about 7 to 26 cm from its shoulder axis. That takes seconds per env on Arena
+  0.4.0; the README says when to leave it out.
 
 ### Changed
 

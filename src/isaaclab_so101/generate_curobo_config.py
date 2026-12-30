@@ -9,11 +9,11 @@ patched for this repo's joint names, home pose, and locked Jaw.
 Requires Isaac Sim (USD→URDF) and cuRobo v0.8+ (sphere fitting). CUDA is
 needed for the build step.
 
-The package ships the outputs (``so101.yml`` and ``urdf/``, see ``isaaclab_so101.CUROBO_ROBOT_YML``), so this is a
-maintainer tool: refresh them with ``--output-dir src/isaaclab_so101/embodiments/data/curobo`` in a checkout. Without
-``--output-dir`` it writes to the user cache (``~/.cache/isaaclab_so101/curobo``), never into the installed package.
-The YAML stores ``urdf_path`` / ``asset_root_path`` relative to itself; ``isaaclab_so101.curobo.robot_cfg``
-resolves them.
+The package ships the outputs (``so101.yml``, its variant for Arena's reachability check ``so101_arena.yml``, and
+``urdf/``, see ``isaaclab_so101.CUROBO_ROBOT_YML``), so this is a maintainer tool: refresh them with ``--output-dir
+src/isaaclab_so101/embodiments/data/curobo`` in a checkout. Without ``--output-dir`` it writes to the user cache
+(``~/.cache/isaaclab_so101/curobo``), never into the installed package. The YAML stores ``urdf_path`` /
+``asset_root_path`` relative to itself; ``isaaclab_so101.curobo.robot_cfg`` resolves them.
 
 Examples::
 
@@ -39,6 +39,7 @@ Examples::
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -343,7 +344,7 @@ def build_curobo_yaml(
     )
     raw_yml.unlink(missing_ok=True)
 
-    print(f"\nWrote {patched}")
+    print(f"\nWrote {patched} and {write_arena_yaml(patched)}")
 
     if visualize:
         print(f"Starting Viser at http://localhost:{viz_port} (Ctrl+C to stop)")
@@ -461,7 +462,7 @@ def patch_so101_robot_yaml(
                     defaults.append(0.0)
         cspace["default_joint_position"] = defaults
 
-    # Sibling metadata for scripted policies / Arena CuroboEmbodimentCfg (not consumed by cuRobo).
+    # Sibling metadata for scripted policies (not consumed by cuRobo).
     data["isaaclab_so101"] = {
         "ee_link_name": tool_frame,
         "gripper_joint_names": [jaw_joint],
@@ -475,6 +476,47 @@ def patch_so101_robot_yaml(
     with output_yml.open("w") as f:
         yaml.safe_dump(data, f, sort_keys=False, default_flow_style=False)
     return output_yml
+
+
+def write_arena_yaml(robot_yml: Path) -> Path:
+    """Write ``<name>_arena.yml`` next to ``robot_yml``: the same robot in the frames of Arena's ``ik_reachable`` check.
+
+    Arena asks cuRobo for a grasp whose +Z points down, relative to a base that faces +X. The SO-101's ``tcp`` has its
+    +Z pointing back up the gripper, and its ``base`` faces -Y. Two fixed links make up for that:
+
+    - ``base_yaw``, between the base and the shoulder, repeats the yaw that ``SO101_CFG.init_state`` gives the base, so
+      that ``base_link`` stands for the embodiments' placement frame.
+    - ``grasp``, the tool frame, is ``tcp`` turned 180° about Y. Turned about Y rather than X, an unrotated object
+      straight ahead needs a Wrist_Roll of 0, the middle of its range.
+
+    The yaw and the ``shoulder`` link are the workshop USD's: for another URDF (``--urdf``), adapt both.
+    """
+    import yaml
+
+    data = {"robot_cfg": yaml.safe_load(robot_yml.read_text())["robot_cfg"]}
+    kin = data["robot_cfg"]["kinematics"]
+    half = math.sqrt(0.5)
+    # fixed_transform is x, y, z, then the quaternion w, x, y, z.
+    kin["extra_links"]["base_yaw"] = {
+        "fixed_transform": [0, 0, 0, half, 0, 0, half],
+        "joint_name": "base_yaw_joint",
+        "joint_type": "FIXED",
+        "link_name": "base_yaw",
+        "parent_link_name": kin["base_link"],
+        "child_link_name": "shoulder",
+    }
+    kin["extra_links"]["grasp"] = {
+        "fixed_transform": [0, 0, 0, 0, 0, 1, 0],
+        "joint_name": "grasp_joint",
+        "joint_type": "FIXED",
+        "link_name": "grasp",
+        "parent_link_name": kin["tool_frames"][0],
+    }
+    kin["tool_frames"] = ["grasp"]
+
+    arena_yml = robot_yml.with_stem(f"{robot_yml.stem}_arena")
+    arena_yml.write_text(yaml.safe_dump(data, sort_keys=False, default_flow_style=False))
+    return arena_yml
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
